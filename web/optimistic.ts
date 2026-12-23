@@ -260,7 +260,7 @@ export function withLocal(evs: ChatEvent[], l: { msgs: PendingMsg[]; patches: Re
  * The chats live in web/eventstore.ts. `events` holds only the chats of `watch` (the ones the app shows) and of the
  * tasks with local changes, so a live event of another task draws nothing; `eventsOf` reads any chat with my changes.
  */
-export function useOptimisticEvents(watch: readonly string[], keep?: (taskId: string, text: string) => void, loadChat?: (taskId: string) => void) {
+export function useOptimisticEvents(watch: readonly string[], keep?: (taskId: string, text: string, why?: string) => void, loadChat?: (taskId: string) => void) {
   // The outbox: messages this device kept without an answer (a reload, the app closed) show again as "Not sent".
   const [local, setLocal] = useState<Record<string, LocalChat>>(() => (typeof localStorage === "undefined" ? {} : restoreOutbox(readOutbox())));
   // Every key this window kept or took over: the window writes only those (another window keeps its own).
@@ -522,8 +522,8 @@ export function useOptimisticEvents(watch: readonly string[], keep?: (taskId: st
         tried.current.set(m.key, now);
         setState(taskId, m.ev.id, "sending");
         void attempt(taskId, m.ev.id, m.call, m.key, true).catch((e) => {
-          // Refused by the service (the task is gone, the card closed): the text goes back into the reply box.
-          if (!(e instanceof KeptUnsent) && m.ev.text.trim()) keep?.(taskId, m.ev.text);
+          // Refused by the service (the task is gone, the card closed): the text goes back into the reply box, and the app says why.
+          if (!(e instanceof KeptUnsent) && m.ev.text.trim()) keep?.(taskId, m.ev.text, (e as Error).message);
         });
       }
     }

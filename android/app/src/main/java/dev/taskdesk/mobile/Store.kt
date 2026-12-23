@@ -1907,18 +1907,27 @@ class Store(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The note of a pick that did not go (refused, no way through): back into the reply box of its chat, as in `reply`. */
+    private fun noteBack(id: String, note: String?, serverId: String?) {
+        val n = note?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        if (serverId != null && currentServer.value != serverId) runCatching { ServerFiles.restoreReply(ctx, serverId, id, n) }.onFailure { ErrorLog.add("Could not restore note", it) }
+        else if (openTask.value == id) putBack.value = PutBack(id, n) else Drafts.restore(ctx, id, n)
+    }
+
     /** A card's form sent, or all answers of a card with several questions (`more`, MultiAsk.text): one answer to that card. */
-    fun answer(card: ChatEvent, text: String) {
+    fun answer(card: ChatEvent, text: String, note: String? = null) {
         val id = openTask.value ?: return
+        val sid = currentServer.value
         if (text.isBlank()) return
-        viewModelScope.launch { if (call { it.reply(id, text, askId = card.id) }) decided(id, tr("Sent")) }
+        viewModelScope.launch { if (call { it.reply(id, text, askId = card.id, note = note?.trim()) }) decided(id, tr("Sent")) else noteBack(id, note, sid) }
     }
 
     /** Skip on a question card: the agent goes on without an answer; `note` (the text waiting in the reply box for the
      *  card) goes along (web Dock.tsx skip). */
     fun skipCard(card: ChatEvent, note: String? = null) {
         val id = openTask.value ?: return
-        viewModelScope.launch { if (call { it.reply(id, Cards.SKIPPED, askId = card.id, note = note?.trim()?.takeIf { n -> n.isNotEmpty() }) }) decided(id, tr("Sent")) }
+        val sid = currentServer.value
+        viewModelScope.launch { if (call { it.reply(id, Cards.SKIPPED, askId = card.id, note = note?.trim()?.takeIf { n -> n.isNotEmpty() }) }) decided(id, tr("Sent")) else noteBack(id, note, sid) }
     }
 
     /** One option (or several of a `multi` card): their replies as one answer to the card. `note`: the text that waited
@@ -1930,11 +1939,12 @@ class Store(app: Application) : AndroidViewModel(app) {
         if (replies.isEmpty()) return
         if (card.proposal?.kind == "bug") { pickBug(id, card, replies.first()); return }
         val openResidentialIp = replies.firstOrNull() in setOf("risky-setup", "hard-setup", "block-setup")
+        val sid = currentServer.value
         viewModelScope.launch {
             if (call { it.reply(id, Cards.combine(replies), askId = card.id, note = note?.trim()?.takeIf { n -> n.isNotEmpty() }) }) {
                 decided(id, Cards.proposalResult(card.proposal, replies.first()))
                 if (openResidentialIp) onResidentialIp?.invoke()
-            }
+            } else noteBack(id, note, sid)
         }
     }
 

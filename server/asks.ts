@@ -1,7 +1,7 @@
 // The commands on a question card: which ran, which are left, and what the agent hears about them.
 // Pure functions over a task's events, so the state survives a service restart.
 import type { ChatEvent, Command } from './store.ts';
-import { asksSomething as asksSomethingShared } from '../web/dock.ts';
+import { asksSomething as asksSomethingShared, readAnswer } from '../web/dock.ts';
 import { isPagedAnswer } from '../web/multiask.ts';
 
 type Ev<K extends ChatEvent['kind']> = Extract<ChatEvent, { kind: K }>;
@@ -85,6 +85,17 @@ export function closedNote(ask: Pick<AskEv, 'question' | 'options' | 'more'>, te
     ? ` This message asks you something: answer exactly that first, in plain chat text, in full (a "why" gets the reason, a "where is it" gets the thing itself, e.g. the command in a \`\`\`bash block). Do not only fix it silently or point to a card.`
     : '';
   return `\n\n[Dreamshift: ${who} wrote this while your card "${ask.question}" was open. The card is closed now and off the screen; nothing is open for ${who} to click.${q} Decide yourself: when this message settles the card, act on it; when it is a side question or about something else, answer it first in plain chat text, in full (not in a card's context), and only if you still need the card's answer, put the card up again with ask_user (updated by what ${who} wrote). Never write that the card is still open.]`;
+}
+
+/** A pick as the apps send it: an option, several, a card's pages, Skip, or one of them under a form's filled values
+ *  (web/cardparts.ts replyWithFields). A note comes next to it; words typed after an option are the person's own message. */
+export function isCardPick(ask: Pick<AskEv, 'question' | 'options' | 'more' | 'fields'>, text: string): boolean {
+  const lines = text.split('\n');
+  let form = 0;
+  while (form < lines.length && (ask.fields?.some((f) => lines[form].startsWith(`${f.label}:`)) || (form > 0 && lines[form].startsWith('  ')))) form++;
+  const r = readAnswer([...ask.options, { label: '(skipped)' }], lines.slice(form).join('\n'));
+  // Older Android apps put the note of a pick on a form into the text itself.
+  return isPagedAnswer(ask, text) || (r.picked.length > 0 && (!r.note || form > 0));
 }
 
 /** Added to an answer to a card whose commands did not all run: the agent learns what ran and what did not. */

@@ -85,6 +85,14 @@ the screen while the person talked about something else. Cards that stay open ar
 open", `stillOpen`). Older chats may still have a side question stamped `asks` that the card stayed open for:
 `cardAnswers` skips it and reads the pick after it as the answer.
 
+The first answer counts. A pick (an option, several, a card's pages, Skip, each with or without a note) for a card that
+is answered or closed is refused with a 409, so it never reaches the agent after the newer answer: a message the outbox
+sends again after a reconnect, a window that still shows the card, two picks at the same moment. The pick that did answer
+the card is fine again and sends nothing. Typed messages go through, unless the text is exactly one of the card's options
+(`isCardPick` in `server/asks.ts`, the reply route in `server/routes/tasks.ts`, `server/latepick.test.ts`). Every app says why. The
+note of a refused pick goes back into the reply box; of a refused resend the web puts the whole text there, and the iPhone
+keeps it as "Not sent" with the reason.
+
 ## Decision stack
 
 When an agent needs many decisions of the person at once (a round of PRs, a pile of mails to sort, a review of what

@@ -106,6 +106,8 @@ class CardActions(
     val stackToast: (text: String, undo: () -> Unit) -> Unit = { _, _ -> },
     /** An option (or several) with the text that waited in the reply box for the card as its note (web onPick's note). */
     val pickNote: (ChatEvent, List<Int>, String) -> Unit = { card, indices, _ -> pick(card, indices) },
+    /** An answer with the reply box's text next to it as its note (a pick on a form with values). */
+    val answerNote: (ChatEvent, String, String) -> Unit = { card, text, _ -> answer(card, text) },
     /** Skip on a question card: the agent goes on without an answer; the reply box's text for the card goes along. */
     val skip: (ChatEvent, String) -> Unit = { _, _ -> },
     /** A form field's microphone: the recording as text (like the reply box's Text button), which goes into that field. */
@@ -262,7 +264,7 @@ private fun AskCard(card: ChatEvent, a: CardActions, runSecret: ((Int) -> Unit)?
             return
         }
         val note = takeNote()
-        if (values.any { it.isNotBlank() }) a.answer(card, withFields(reply) + (if (note.isNotEmpty()) "\n\n$note" else ""))
+        if (values.any { it.isNotBlank() }) a.answerNote(card, withFields(reply), note)
         else plain(note)
     }
     fun send(indices: List<Int>) = out(Cards.combine(indices.map { opts[it].replyText })) { note -> a.pickNote(card, indices, note) }

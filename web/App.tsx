@@ -480,8 +480,8 @@ export function App() {
   const watchChats = useMemo(() => [...new Set([selected, shownChat, sidePanelChat])].filter((x): x is string => !!x), [selected, shownChat, sidePanelChat]);
   // What the chat shows: the service's events plus my messages and answers it does not have yet (instant UI).
   // Text of messages still "Not sent" when the page goes: back into the reply box (keepDraft, below).
-  const keepRef = useRef<(taskId: string, text: string) => void>(() => {});
-  const keepUnsent = useCallback((taskId: string, text: string) => keepRef.current(taskId, text), []);
+  const keepRef = useRef<(taskId: string, text: string, why?: string) => void>(() => {});
+  const keepUnsent = useCallback((taskId: string, text: string, why?: string) => keepRef.current(taskId, text, why), []);
   // A chat with messages the outbox kept across a reload loads when the connection is there (outbox.ts).
   const loadKeptRef = useRef<(taskId: string) => void>(() => {});
   const loadKept = useCallback((taskId: string) => loadKeptRef.current(taskId), []);
@@ -4173,7 +4173,10 @@ export function App() {
     }
     window.dispatchEvent(new CustomEvent("taskdesk:draft", { detail: { taskId, text: t } }));
   }, []);
-  keepRef.current = keepDraft;
+  keepRef.current = (taskId, text, why) => {
+    keepDraft(taskId, text);
+    if (why) flash(tr("Not sent: {error}", { error: why }));
+  };
   // Z on a message: a message the agent has not read yet (queued) is taken back and goes into the reply box again;
   // one it read cannot be (undo.ts).
   const patchNowRef = useRef(patchNow);

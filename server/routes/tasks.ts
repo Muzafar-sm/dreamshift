@@ -8,6 +8,7 @@ import { projectChats } from '../projectcontext.ts';
 import { pinsAfter } from '../../web/pins.ts';
 import { tailParam } from '../../web/chattail.ts';
 import { forkedTitle } from '../../web/tasksync.ts';
+import { cardAnswers } from '../../web/dock.ts';
 import { promptTitle } from '../firsttitle.ts';
 import { isAuto, ROUTE_MODES, ROUTE_START, type RouteMode } from '../modelroute.ts';
 import { dropStaleGrants } from '../vaultmcp.ts';
@@ -32,7 +33,7 @@ import { baseIdOf, elsewhereProblem, engineOf, getProvider, runsElsewhere, infer
 import { hubName, isServer } from '../mode.ts';
 import { can as engineCan, unsupported } from '../engines.ts';
 import { autoStart, defaultProvider, looksReady, subscriptionOf } from '../modelready.ts';
-import { afterCardCommand, explainText, withNote } from '../asks.ts';
+import { afterCardCommand, explainText, isCardPick, withNote } from '../asks.ts';
 import { askOnCard, stackTextAsks } from '../cardqaflow.ts';
 import { SKIP, waiting } from '../stack.ts';
 import { approveCardCommand, autoBy, log as logMac, macAuto, setMacAuto, setMacNotify } from '../macchannel.ts';
@@ -1051,6 +1052,9 @@ function keptJobsBack(task: Task, now: number): Partial<Task> {
 }
 
 const nextInFlight = new Set<string>();
+/** Question cards whose pick is on its way to the agent, with its text: the card is marked answered only later (a chat
+ *  that picks its model or its computer first). */
+const picksInFlight = new Map<string, string>();
 
 /** Waits for (docs/todos.md): a to-do whose person let an agent do it when ready starts its chat once every to-do it waits
  *  for is done, as that person's "Let an agent do it" (the same route, in their scope). */
@@ -1523,6 +1527,18 @@ export function register(router: Router) {
           // A message that starts with a command ("/compact", a skill) runs it in the session: only who may change the
           // task's model may do that (its owner), not a teammate who only writes in a Bot's thread.
           if (!by.foreign && commandRefused(ctx, task, text)) return json(res, 403, { error: commandRefused(ctx, task, text) });
+          // A pick for a question card that has its answer (an outbox resend, a window that still shows the card, #6942) is
+          // refused, so it never reaches the agent after the newer answer; the pick that did answer it is fine again.
+          const pick = found && !found.proposal && !found.report && !found.signIn && !personOnly(ctx) && isCardPick(found, picked) ? found : undefined;
+          if (pick && (pick.answered || picksInFlight.has(pick.id) || task.placeWait?.askId === pick.id)) {
+            const evs = getEvents(task.id);
+            const after = evs.slice(evs.findIndex((e) => e.id === pick.id) + 1);
+            // Up to the next question card: a message after that one answers it, not this card (one a reminder answered).
+            const next = after.findIndex((e) => e.kind === 'ask' && !e.proposal);
+            const answer = picksInFlight.get(pick.id) ?? cardAnswers([{ ...pick, answered: true }, ...(next < 0 ? after : after.slice(0, next))] as Parameters<typeof cardAnswers>[0])[pick.id]?.text;
+            if (answer === text) return json(res, 200, { ok: true });
+            return json(res, 409, { error: pick.closed ? 'This card is closed.' : 'This card was already answered.' });
+          }
           // A reply that is refused above reopens nothing: the task and its side chats stay in Archive.
           if (task.status === 'archived' || task.remindAt) updateTask(task.id, { status: task.status === 'archived' ? 'input' : task.status, remindAt: null });
           if (by.foreign) {
@@ -1533,7 +1549,10 @@ export function register(router: Router) {
             return json(res, 200, { ok: true });
           }
           sideFirstMessage(task, text);
-          void sendAs(ctx, task.id, text, mode, typeof body.askId === 'string' && !found?.proposal ? body.askId : undefined);
+          if (pick) picksInFlight.set(pick.id, text);
+          void sendAs(ctx, task.id, text, mode, typeof body.askId === 'string' && !found?.proposal ? body.askId : undefined)
+            .catch((e) => console.error(`[${task.id}] reply: ${String(e)}`))
+            .finally(() => pick && picksInFlight.delete(pick.id));
           return json(res, 200, draftAnswer ?? { ok: true });
         }
         if (action === 'stack-pick' || action === 'stack-undo' || action === 'stack-flush' || action === 'stack-close') {

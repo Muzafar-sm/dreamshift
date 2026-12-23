@@ -1296,6 +1296,7 @@ class MainActivity : ComponentActivity() {
         openUrl = { url -> LinkOpening.open(this, url) },
         openBrowser = openBrowser,
         answer = store::answer,
+        answerNote = store::answer,
         stackPick = { st, c, k, note, skip, done -> store.stackPick(id, st, c, k, note, skip, done) },
         stackUndo = { st, c, done -> store.stackUndo(id, st, c, done) },
         stackAsk = { st, c, text, i, done -> store.stackAsk(id, st, c, text, i, done) },

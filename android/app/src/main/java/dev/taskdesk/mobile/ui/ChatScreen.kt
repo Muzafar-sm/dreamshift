@@ -668,6 +668,7 @@ fun ChatScreen(
             cards.openBrowser, cards.answer, cards.stackPick, cards.stackUndo, cards.stackAsk, cards.stackFlush, cards.stackClose, cards.tick, cards.openApproval,
             cards.stackToast,
             pickNote = { c, i, note -> dev.taskdesk.mobile.KeyHints.tapped(ctx, "option"); cards.pickNote(c, i, note) },
+            answerNote = cards.answerNote,
             skip = cards.skip,
             dictate = { wav, done -> reply.dictate(wav, done) },
         )
