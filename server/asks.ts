@@ -104,8 +104,7 @@ export function isCardPick(ask: Pick<AskEv, 'question' | 'options' | 'more' | 'f
   let form = 0;
   while (form < lines.length && (ask.fields?.some((f) => lines[form].startsWith(`${f.label}:`)) || (form > 0 && lines[form].startsWith('  ')))) form++;
   const r = readAnswer([...ask.options, { label: '(skipped)' }], lines.slice(form).join('\n'));
-  // Older Android apps put the note of a pick on a form into the text itself.
-  return isPagedAnswer(ask, text) || (r.picked.length > 0 && (!r.note || form > 0));
+  return isPagedAnswer(ask, text) || (r.picked.length > 0 && !r.note);
 }
 
 /** Added to an answer to a card whose commands did not all run: the agent learns what ran and what did not. */
